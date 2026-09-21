@@ -1,0 +1,60 @@
+# Local AI/IDE tool caches
+.agent/
+.agents/
+.claude/
+.codebuddy/
+.cursor/
+.dsh/
+.trellis/
+.workbuddy-ai/
+.zcode/
+*.pyc
+__pycache__/
+.probe/
+
+# Flutter/Dart ephemeral state
+.dart_tool/
+.flutter
+.flutter_tool_state
+.packages
+.pub-cache/
+.pub/
+build/
+*.iml
+.idea/
+.vscode/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# HarmonyOS / DevEco Studio local state
+ohos/.hvigor/
+ohos/local.properties
+ohos/.idea/
+ohos/entry/build/
+ohos/oh_modules/
+ohos/build/
+
+# Android local state
+android/.gradle/
+android/local.properties
+android/**/build/
+android/key.properties
+*.jks
+*.keystore
+
+# iOS/macOS local state
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/Flutter/ephemeral/
+macos/Pods/
+macos/.symlinks/
+macos/Flutter/ephemeral/
+
+# Windows/Linux build output
+windows/flutter/ephemeral/
+linux/flutter/ephemeral/
+
+# Local scratch files
+._*.*
