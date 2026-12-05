@@ -59,12 +59,19 @@ elif target == "web":
     zip_tree(source, output / f"{base}.zip")
 elif target == "windows":
     source = root / "build/windows/x64/runner/Release"
-    for name in ("terminax.exe", "flutter_windows.dll", "data/icudtl.dat", "data/app.so"):
+    # Sibling app-installers.yml checks this data/flutter_assets layout.
+    for name in (
+        "terminax.exe", "flutter_windows.dll", "data/icudtl.dat", "data/app.so",
+        "data/flutter_assets/AssetManifest.bin",
+    ):
         require(source / name)
     zip_tree(source, output / f"{base}-unsigned.zip", base)
 elif target == "linux":
     source = root / "build/linux/x64/release/bundle"
-    for name in ("terminax", "lib/libflutter_linux_gtk.so", "lib/libapp.so", "data/icudtl.dat"):
+    for name in (
+        "terminax", "lib/libflutter_linux_gtk.so", "lib/libapp.so", "data/icudtl.dat",
+        "data/flutter_assets/AssetManifest.bin",
+    ):
         require(source / name)
     with tarfile.open(output / f"{base}-unsigned.tar.gz", "w:gz") as archive:
         archive.add(source, arcname=base)
@@ -72,12 +79,17 @@ elif target == "macos":
     source = one_app(root / "build/macos/Build/Products/Release")
     require(source / "Contents/Info.plist")
     require(source / "Contents/MacOS/terminax")
+    # The pinned Flutter SDK bundles macOS assets in the versioned App framework.
+    require(source / "Contents/Frameworks/App.framework/Versions/A/Resources/flutter_assets/AssetManifest.bin")
     with tarfile.open(output / f"{base}-unsigned.tar.gz", "w:gz") as archive:
         archive.add(source, arcname=source.name)
 elif target == "ios":
     source = one_app(root / "build/ios/iphoneos")
     require(source / "Info.plist")
     require(source / "Runner")
+    # Match the sibling unsigned-IPA gate before archiving the complete app.
+    for framework in ("Flutter", "App"):
+        require(source / "Frameworks" / f"{framework}.framework" / framework)
     zip_tree(source, output / f"{base}-unsigned.ipa", f"Payload/{source.name}")
 else:
     raise SystemExit(f"Unsupported artifact target: {target}")

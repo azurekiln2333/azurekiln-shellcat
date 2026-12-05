@@ -54,7 +54,18 @@ def main():
         "credentials.json", "credentials", "auth.json", "token.json",
         "settings.local.json", "generated.xcconfig", "flutter_export_environment.sh",
         "package_config.json", "package_graph.json", "id_rsa", "id_ed25519",
+        ".credentials.json",
     }
+    forbidden_local_paths = {
+        ".trellis/.template-hashes.json",
+        ".claude/history.jsonl", ".codex/history.jsonl", ".codex/session_index.jsonl",
+        ".pi/history.jsonl",
+    }
+    raw_session_prefixes = (
+        ".agents/sessions/", ".claude/projects/", ".claude/sessions/",
+        ".codex/sessions/", ".codex/archived_sessions/",
+        ".pi/sessions/", ".pi/agent/sessions/",
+    )
     forbidden_extensions = {
         ".apk", ".aab", ".ipa", ".hap", ".app", ".dmg", ".exe", ".dll",
         ".so", ".dylib", ".o", ".obj", ".class", ".pyc", ".pyo", ".log",
@@ -73,10 +84,14 @@ def main():
         reason = None
         if any(part.lower() in forbidden_dirs for part in path.parts[:-1]):
             reason = "build/cache/runtime directory"
-        elif path.name.lower() in forbidden_names:
+        elif path.name.lower() in forbidden_names or lowered in forbidden_local_paths:
             reason = "machine-local/generated/credential file"
         elif path.suffix.lower() in forbidden_extensions:
             reason = "build artifact or signing material"
+        elif (path.name.lower() == "buildinfo.json5"
+              and lowered != "ohos/entry/src/main/resources/rawfile/buildinfo.json5"):
+            # Keep the original static rawfile resource, not generated profiles.
+            reason = "generated build identity"
         elif path.name.lower() == ".env" or (
             path.name.lower().startswith(".env.")
             and not path.name.lower().endswith((".example", ".sample", ".template"))
@@ -84,7 +99,7 @@ def main():
             reason = "environment credentials"
         elif "resources/rawfile/flutter_assets/" in lowered:
             reason = "generated Flutter OHOS assets"
-        elif lowered.startswith((".claude/sessions/", ".codex/sessions/", ".pi/sessions/")):
+        elif lowered.startswith(raw_session_prefixes):
             reason = "agent session state"
         if reason:
             failures.append(f"Forbidden tracked {reason}: {name}")
