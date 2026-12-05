@@ -27,7 +27,7 @@ workspace/
 
 | Developer | Last Active | Sessions | Active File |
 |-----------|-------------|----------|-------------|
-| (none yet) | - | - | - |
+| lichengyu | 2026-12-05 | 1 | `lichengyu/journal-1.md` |
 
 ---
 
@@ -42,7 +42,7 @@ python ./.trellis/scripts/init_developer.py <your-name>
 ```
 
 This will:
-1. Create your identity file (gitignored)
+1. Create your identity file (tracked in this repository by explicit user policy)
 2. Create your progress directory
 3. Create your personal index
 4. Create initial journal file
