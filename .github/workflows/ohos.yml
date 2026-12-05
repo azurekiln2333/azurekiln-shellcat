@@ -53,11 +53,13 @@ jobs:
     timeout-minutes: 90
     env:
       # The frozen validator reads these and the produced package paths.
-      OHOS_PACKAGE_STARTED: ${{ runner.temp }}/ohos-package-start
-      OHOS_FLUTTER_VERSION_JSON: ${{ runner.temp }}/ohos-flutter-version.json
       HAP_PATH: ohos/entry/build/default/outputs/default/entry-default-unsigned.hap
       APP_PATH: ohos/build/outputs/default/ohos-default-unsigned.app
     steps:
+      - name: Set runner-local evidence paths
+        run: |
+          echo "OHOS_PACKAGE_STARTED=$RUNNER_TEMP/ohos-package-start" >> "$GITHUB_ENV"
+          echo "OHOS_FLUTTER_VERSION_JSON=$RUNNER_TEMP/ohos-flutter-version.json" >> "$GITHUB_ENV"
       - name: Check out source without persisted credentials
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
