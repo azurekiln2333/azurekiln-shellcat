@@ -1,0 +1,31 @@
+name: 'Setup HarmonyOS command-line tools'
+description: 'Download and set up the HarmonyOS command-line tools. Vendored from ErBWs/setup-ohos (MIT) at 4dbb63025116eb6165ceac58a4bf47cbdc5ac721 through qflistudio-next 972bbf25, without the cache step.'
+
+inputs:
+  version:
+    description: 'HarmonyOS command-line tools build version (for example 26.0.0.821)'
+    required: true
+
+outputs:
+  sdk-version:
+    description: 'HarmonyOS SDK version (for example 5.1.0.107)'
+    value: ${{ steps.setup-ohos.outputs.sdk-version }}
+  api-version:
+    description: 'API version (for example 26)'
+    value: ${{ steps.setup-ohos.outputs.api-version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Make the script executable
+      run: chmod +x "$GITHUB_ACTION_PATH/setup.sh"
+      shell: bash
+    - name: Run setup script
+      id: setup-ohos
+      env:
+        # Only reads the public ErBWs/ohos-sdk release assets.
+        GH_TOKEN: ${{ github.token }}
+        OHOS_TOOLS_VERSION: ${{ inputs.version }}
+      run: |
+        "$GITHUB_ACTION_PATH/setup.sh" -v '${{ inputs.version }}'
+      shell: bash

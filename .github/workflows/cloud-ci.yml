@@ -53,7 +53,7 @@ jobs:
             echo
             echo 'The checked-in OHOS scaffold requires the separate Flutter OHOS fork and HarmonyOS native SDK; official Flutter does not build HAPs.'
             echo 'Sibling qflistudio-next pins fork 3.41.10-ohos-1.0.1 at adaf911c35c9136a7d18fc424d714c9ec7724e60 and HarmonyOS tools 26.0.0.821/API 26.'
-            echo 'That separate SDK/toolchain has not been validated against this app and its existing pubspec.lock. No HAP job or OHOS validation is claimed here.'
+            echo 'The separate ohos.yml workflow validates that fork, the existing dependency lock, and unsigned ARM64 HAP/APP outputs. Its Required OHOS checks must also succeed before merge.'
             echo 'Do not downgrade the Dart constraint, replace the lock, or reuse local signed/generated HAPs to manufacture a passing OHOS build.'
             echo 'The six official-platform build jobs use the pinned upstream SDK. Formal signing belongs to private qflistudio-release.'
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,387 @@
+name: OHOS
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ohos-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Pinned to the sibling qflistudio-next app-installers.yml at
+  # 972bbf25dcdd32b64abebbfeb48674fac63822d6 (OHOS job).
+  OHOS_FLUTTER_VERSION: '3.41.10-ohos-1.0.1'
+  OHOS_FLUTTER_COMMIT: 'adaf911c35c9136a7d18fc424d714c9ec7724e60'
+  OHOS_DART_VERSION: '3.11.5'
+  OHOS_TOOLS_VERSION: '26.0.0.821'
+  OHOS_API_LEVEL: '26'
+  OHOS_NODE_VERSION: '24.14.1'
+  CI: 'true'
+
+jobs:
+  guard:
+    name: Require GitHub-hosted execution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Assert the cloud runner context
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$CI" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -n "$GITHUB_RUN_ID"
+          test -n "$GITHUB_SHA"
+          test -n "$RUNNER_TEMP"
+          test -d "$GITHUB_WORKSPACE"
+          printf 'cloud_run=%s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+
+  ohos:
+    name: Unsigned OHOS HAP and APP (arm64)
+    needs: guard
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      # The frozen validator reads these and the produced package paths.
+      OHOS_PACKAGE_STARTED: ${{ runner.temp }}/ohos-package-start
+      OHOS_FLUTTER_VERSION_JSON: ${{ runner.temp }}/ohos-flutter-version.json
+      HAP_PATH: ohos/entry/build/default/outputs/default/entry-default-unsigned.hap
+      APP_PATH: ohos/build/outputs/default/ohos-default-unsigned.app
+    steps:
+      - name: Check out source without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the command-line tools' Linux prerequisites
+        # The Flutter OHOS tool resolves a HarmonyOS SDK during flutter pub get,
+        # so the tools are installed before any dependency resolution. gh reads
+        # the public ErBWs/ohos-sdk release assets.
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libgl1-mesa-dev gh
+          gh --version
+
+      - name: Cache the HarmonyOS command-line tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/ohos-sdk
+          key: ohos-tools-${{ runner.os }}-${{ runner.arch }}-${{ env.OHOS_TOOLS_VERSION }}
+
+      - name: Install the HarmonyOS command-line tools
+        id: ohos-tools
+        uses: ./.github/actions/setup-ohos
+        with:
+          version: ${{ env.OHOS_TOOLS_VERSION }}
+
+      - name: Verify the tools layout, API level and project target SDK
+        env:
+          TOOLS_API_VERSION: ${{ steps.ohos-tools.outputs.api-version }}
+          TOOLS_SDK_VERSION: ${{ steps.ohos-tools.outputs.sdk-version }}
+        run: |
+          set -euo pipefail
+          test -n "$TOOLS_SDK_VERSION"
+          if [ "$TOOLS_API_VERSION" != "$OHOS_API_LEVEL" ]; then
+            echo "::error::setup-ohos reported API level '$TOOLS_API_VERSION', expected $OHOS_API_LEVEL"
+            exit 1
+          fi
+          if [ -z "${HOS_SDK_HOME:-}" ] || [ ! -d "$HOS_SDK_HOME" ]; then
+            echo "::error::setup-ohos exported no usable HOS_SDK_HOME ('${HOS_SDK_HOME:-}')"
+            exit 1
+          fi
+          test -d "$HOS_SDK_HOME/default/openharmony/toolchains" || {
+            echo "::error::Missing $HOS_SDK_HOME/default/openharmony/toolchains"; exit 1; }
+          for tool in ohpm hvigorw gh; do
+            command -v "$tool" > /dev/null || { echo "::error::$tool is not on PATH"; exit 1; }
+          done
+          # sdk-pkg.json data.apiVersion must be the numeric string the Flutter
+          # OHOS tool accepts.
+          python3 - "$HOS_SDK_HOME/default/sdk-pkg.json" "$OHOS_API_LEVEL" <<'PY'
+import json
+import sys
+
+data = json.load(open(sys.argv[1], encoding='utf-8-sig')).get('data', {})
+api = data.get('apiVersion')
+if not isinstance(api, str) or api != sys.argv[2]:
+    print(f'::error::sdk-pkg.json data.apiVersion is {api!r}, expected {sys.argv[2]!r}', file=sys.stderr)
+    raise SystemExit(1)
+print(f'PASS sdk-pkg.json apiVersion {api}, version {data.get("version", "unknown")}')
+PY
+          # The tracked profile is the authority for the project's target SDK.
+          python3 - ohos/build-profile.json5 <<'PY'
+import re
+import sys
+
+text = open(sys.argv[1], encoding='utf-8-sig').read()
+found = re.search(r'"targetSdkVersion"\s*:\s*"([^"]+)"', text)
+if not found:
+    print(f'::error::{sys.argv[1]} declares no targetSdkVersion', file=sys.stderr)
+    raise SystemExit(1)
+if found.group(1) != '26.0.0':
+    print(f'::error::Project targetSdkVersion is {found.group(1)!r}, expected 26.0.0', file=sys.stderr)
+    raise SystemExit(1)
+print('PASS project targetSdkVersion 26.0.0')
+PY
+          echo "DEVECO_SDK_HOME=$HOS_SDK_HOME" >> "$GITHUB_ENV"
+
+      - name: Install the pinned Flutter OHOS fork
+        env:
+          FLUTTER_ROOT: ${{ runner.temp }}/flutter
+          OHOS_REPOSITORY: https://gitcode.com/openharmony-tpc/flutter_flutter.git
+        run: |
+          set -euo pipefail
+          # Same install shape as the sibling qflistudio-next setup_flutter.sh:
+          # clone the fork tag, then require the pinned commit.
+          cloned=0
+          for attempt in 1 2 3; do
+            rm -rf "$FLUTTER_ROOT"
+            if git clone --depth 1 --branch "$OHOS_FLUTTER_VERSION" "$OHOS_REPOSITORY" "$FLUTTER_ROOT"; then
+              cloned=1
+              break
+            fi
+            echo "::warning::Flutter OHOS clone attempt $attempt failed"
+            sleep $((attempt * 15))
+          done
+          if [ "$cloned" -ne 1 ]; then
+            echo "::error::Could not clone $OHOS_REPOSITORY at $OHOS_FLUTTER_VERSION"
+            exit 1
+          fi
+          actual="$(git -C "$FLUTTER_ROOT" rev-parse HEAD)"
+          if [ "$actual" != "$OHOS_FLUTTER_COMMIT" ]; then
+            echo "::error::Flutter OHOS commit is '$actual', expected $OHOS_FLUTTER_COMMIT"
+            exit 1
+          fi
+          echo "FLUTTER_ROOT=$FLUTTER_ROOT" >> "$GITHUB_ENV"
+          echo "$FLUTTER_ROOT/bin" >> "$GITHUB_PATH"
+
+      - name: Select Node for hvigor
+        id: node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.OHOS_NODE_VERSION }}
+
+      - name: Pin NODE_HOME and record the OHOS toolchain
+        run: |
+          set -euo pipefail
+          if [ -z "${NODE_HOME:-}" ]; then
+            NODE_HOME="$(dirname "$(dirname "$(command -v node)")")"
+          fi
+          if [ ! -x "$NODE_HOME/bin/node" ]; then
+            echo "::error::NODE_HOME '$NODE_HOME' holds no bin/node"
+            exit 1
+          fi
+          node_version="$("$NODE_HOME/bin/node" --version)"
+          if [ "$node_version" != "v$OHOS_NODE_VERSION" ]; then
+            echo "::error::NODE_HOME/bin/node is '$node_version', expected v$OHOS_NODE_VERSION"
+            exit 1
+          fi
+          echo "NODE_HOME=$NODE_HOME" >> "$GITHUB_ENV"
+          export NODE_HOME
+          probe() {
+            local output="$RUNNER_TEMP/ohos-probe.txt"
+            if (cd "$RUNNER_TEMP" && timeout -k 10 120 "$@") > "$output" 2>&1 < /dev/null; then
+              tr -d '\r' < "$output" | sed 's/\x1b\[[0-9;]*m//g' | sed -n '/[0-9]/p' | sed -n '1p'
+            else
+              echo "::warning::Version probe '$*' failed" >&2
+              echo unknown
+            fi
+          }
+          {
+            echo "ohos_tools_version=$OHOS_TOOLS_VERSION"
+            echo "ohos_api_level=$OHOS_API_LEVEL"
+            echo "ohos_flutter_version=$OHOS_FLUTTER_VERSION"
+            echo "ohos_flutter_commit=$OHOS_FLUTTER_COMMIT"
+            echo "ohos_dart_version=$OHOS_DART_VERSION"
+            echo "node=$node_version"
+            echo "node_home=$NODE_HOME"
+            echo "hvigor=$(probe hvigorw --version)"
+            echo "ohpm=$(probe ohpm --version)"
+          } | tee "$RUNNER_TEMP/ohos-toolchain.txt"
+
+      - name: Initialize Flutter OHOS and capture machine-readable metadata
+        run: |
+          set -euo pipefail
+          flutter config --no-analytics
+          flutter config --enable-ohos
+          flutter --version
+          flutter --version --machine > "$OHOS_FLUTTER_VERSION_JSON"
+          python3 - "$OHOS_FLUTTER_VERSION_JSON" <<'PY'
+import json
+import os
+import sys
+
+data = json.load(open(sys.argv[1], encoding='utf-8'))
+expected = {
+    'frameworkVersion': os.environ['OHOS_FLUTTER_VERSION'],
+    'frameworkRevision': os.environ['OHOS_FLUTTER_COMMIT'],
+    'dartSdkVersion': os.environ['OHOS_DART_VERSION'],
+}
+wrong = {k: (v, data.get(k)) for k, v in expected.items() if data.get(k) != v}
+if wrong:
+    for key, (expected_value, actual) in wrong.items():
+        print(f'::error::{key} expected {expected_value!r}, got {actual!r}', file=sys.stderr)
+    raise SystemExit(1)
+print('PASS pinned Flutter OHOS and Dart versions')
+PY
+
+      - name: Resolve the committed dependencies without changing the lock
+        id: dependencies
+        # The pinned fork must accept the same committed dependency graph.
+        run: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile
+          git diff --exit-code -- pubspec.yaml pubspec.lock
+
+      - name: Record the pre-build marker
+        # The validator rejects packages older than this file, so it must be
+        # written after dependency resolution and before the build.
+        run: touch "$OHOS_PACKAGE_STARTED"
+
+      - name: Build the ARM64 release HAP and APP with identical properties
+        id: build
+        run: |
+          set -euo pipefail
+          build_args=(--release --target lib/main.dart \
+            --target-platform ohos-arm64 --no-codesign)
+          # The pinned fork appends the same BuildInfo to both commands; use
+          # Flutter's wrapper for both so assembleApp keeps ARM64.
+          flutter build hap "${build_args[@]}" 2>&1 | tee "$RUNNER_TEMP/build-ohos-hap.log"
+          flutter build app "${build_args[@]}" 2>&1 | tee "$RUNNER_TEMP/build-ohos-app.log"
+
+      - name: Require fresh unsigned packages only
+        run: |
+          set -euo pipefail
+          python3 - "$OHOS_PACKAGE_STARTED" "$HAP_PATH" "$APP_PATH" <<'PY'
+import sys
+from pathlib import Path
+
+started = Path(sys.argv[1]).stat().st_mtime_ns
+for label, raw in (('HAP', sys.argv[2]), ('APP', sys.argv[3])):
+    path = Path(raw)
+    if path.is_symlink() or not path.is_file():
+        raise SystemExit(f'{label} is missing or linked: {path}')
+    info = path.stat()
+    if info.st_size == 0 or info.st_mtime_ns < started:
+        raise SystemExit(f'{label} is empty or stale: {path}')
+    print(f'Fresh unsigned {label}: {path} ({info.st_size} bytes)')
+PY
+          signed="$(find build/ohos ohos/entry/build ohos/build/outputs \
+            -type f \( -name '*-signed.hap' -o -name '*-signed.app' \) 2> /dev/null || true)"
+          if [ -n "$signed" ]; then
+            echo "::error::Unexpected signed OHOS package: $signed"
+            exit 1
+          fi
+
+      - name: Print the HAP and APP member inventory
+        # Diagnostic only: shows the produced members and JSON documents so a
+        # contract mismatch is readable instead of a bare validator exit.
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - "$HAP_PATH" "$APP_PATH" <<'PY' || true
+import json
+import sys
+import zipfile
+
+for raw in sys.argv[1:]:
+    try:
+        with zipfile.ZipFile(raw) as archive:
+            infos = archive.infolist()
+            print(f'## {raw}: {len(infos)} entries')
+            for info in sorted(infos, key=lambda item: item.filename):
+                print(f'  {info.filename} ({info.file_size} bytes)')
+            for name in ('module.json', 'pack.info'):
+                if name not in archive.namelist():
+                    print(f'## {raw}: no {name}')
+                    continue
+                document = json.loads(archive.read(name))
+                print(f'## {raw}/{name} top-level keys: {sorted(document)}')
+                if name == 'module.json':
+                    print(f'  app keys: {sorted(document.get("app", {}))}')
+                    print(f'  module keys: {sorted(document.get("module", {}))}')
+                else:
+                    print(f'  summary keys: {sorted(document.get("summary", {}))}')
+    except (OSError, ValueError, zipfile.BadZipFile) as error:
+        print(f'## {raw}: unreadable ({error})')
+PY
+
+      - name: Show the hvigor logs after a failed build
+        if: failure()
+        run: |
+          for log in ohos/.hvigor/outputs/build-logs/*.log; do
+            if [ -f "$log" ]; then
+              echo "::group::$log (last 200 lines)"
+              tail -n 200 "$log"
+              echo "::endgroup::"
+            fi
+          done
+
+      - name: Validate and stage the unsigned HAP and APP
+        id: package
+        run: python3 .github/scripts/ohos-package.py
+
+      - name: Require unchanged dependency manifests
+        if: always()
+        run: git diff --exit-code -- pubspec.yaml pubspec.lock
+
+      - name: Upload the unsigned HAP and APP to GitHub only
+        if: success() && steps.package.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: azurekiln-shellcat-ohos-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/ci-artifacts/ohos/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload OHOS build evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ohos-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.OHOS_FLUTTER_VERSION_JSON }}
+            ${{ runner.temp }}/ohos-toolchain.txt
+            ${{ runner.temp }}/build-ohos-hap.log
+            ${{ runner.temp }}/build-ohos-app.log
+            ohos/.hvigor/outputs/build-logs/*.log
+          if-no-files-found: warn
+
+      - name: Document the OHOS scope
+        if: always()
+        run: |
+          {
+            echo '### OHOS unsigned HAP and APP'
+            echo
+            echo "Flutter: \`$OHOS_FLUTTER_VERSION\` (\`$OHOS_FLUTTER_COMMIT\`); Dart \`$OHOS_DART_VERSION\`."
+            echo "HarmonyOS command-line tools: \`$OHOS_TOOLS_VERSION\`; API \`$OHOS_API_LEVEL\`."
+            echo 'The tools are a third-party redistribution from ErBWs/ohos-sdk, not an official Huawei channel.'
+            echo 'Signing: unsigned. Production signing belongs to private qflistudio-release.'
+            echo 'Scope: ARM64 release HAP and APP only. hvigor ohosTest is not run on hosted runners.'
+            echo 'Validation: the workspace validator checks the unsigned ZIP layout, bundle/version,'
+            echo 'one root HAP inside the APP, ARM64-only ELF libraries and matching payload digests.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  required:
+    name: Required OHOS checks
+    if: always()
+    needs: [guard, ohos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require the guard and the OHOS package job to pass
+        env:
+          GUARD_RESULT: ${{ needs.guard.result }}
+          OHOS_RESULT: ${{ needs.ohos.result }}
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GUARD_RESULT" = success
+          test "$OHOS_RESULT" = success
