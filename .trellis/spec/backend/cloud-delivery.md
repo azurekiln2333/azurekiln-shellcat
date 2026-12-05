@@ -30,6 +30,12 @@ Do not execute local syntax checks, analyzers, tests, builds or dependency insta
 - Release acquisition reads `.github/release-artifacts.json` from the current
   `main` SHA. Every selected workflow must succeed at that SHA in a non-PR run,
   attempt 1. Manifest file globs match artifact-relative paths, including root files.
+- OHOS uses fork `3.41.10-ohos-1.0.1` at
+  `adaf911c35c9136a7d18fc424d714c9ec7724e60`. Both `flutter build hap` and
+  `flutter build app` must pass native `--build-name` and `--build-number`
+  read from `git show HEAD:ohos/AppScope/app.json5`. Without these arguments,
+  the fork overwrites native 1.0.1/1000100 with pubspec 1.0.0+1. Read the
+  committed source because a preceding build can modify the working copy.
 - Keep Trellis 0.6.17, `.developer`, durable tasks/specs/journals and portable
   `.agents`, `.claude`, `.codex`, `.pi` assets tracked. Exclude runtime state,
   sessions, credentials, caches and generated build outputs.

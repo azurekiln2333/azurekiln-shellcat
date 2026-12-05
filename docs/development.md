@@ -21,8 +21,9 @@ The Linux suite reports the existing Windows-only fixture skips explicitly.
 `ohos.yml` builds unsigned ARM64 HAP and APP packages using Flutter OHOS
 3.41.10-ohos-1.0.1 at `adaf911c35c9136a7d18fc424d714c9ec7724e60`, HarmonyOS
 tools 26.0.0.821/API 26, and Node 24.14.1, following `qflistudio-next`.
-Its `Required OHOS checks` job is a separate merge gate. The workflow is newly
-added; successful run evidence must be recorded before claiming OHOS validation.
+Its `Required OHOS checks` job is a separate merge gate. PR run `47515503495`
+and main run `47520173096` both passed on attempt 1. The main run validated
+unsigned HAP and APP at `eb16f79b49a2333cdefe8dd460db2b3401bcd5dc`.
 It does not execute `ohosTest` or device/emulator tests.
 
 The workflow supplies `OHOS_PACKAGE_STARTED` and `OHOS_FLUTTER_VERSION_JSON`
@@ -31,7 +32,9 @@ under `RUNNER_TEMP`, together with `OHOS_FLUTTER_VERSION`, `OHOS_FLUTTER_COMMIT`
 `OHOS_NODE_VERSION`. The packager requires fresh unsigned HAP and APP, source
 bundle/version identity, ARM64 ELF libraries and matching decoded HAP payloads.
 The original native version remains 1.0.1/code 1000100; the Dart package remains
-1.0.0+1. The package filenames are `azurekiln-shellcat-ohos-arm64-unsigned.hap`
+1.0.0+1. Both OHOS build commands explicitly pass the native version read from
+`HEAD:ohos/AppScope/app.json5`; otherwise the fork substitutes the Dart version.
+The package filenames are `azurekiln-shellcat-ohos-arm64-unsigned.hap`
 and `azurekiln-shellcat-ohos-arm64-unsigned.app`.
 
 ## Shared certificate contract
