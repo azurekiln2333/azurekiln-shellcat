@@ -59,21 +59,52 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   verify:
-    name: Flutter analysis and tests
+    name: Flutter analysis and tests (${{ matrix.platform }})
     needs: source-policy
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            runner: ubuntu-24.04
+          - platform: windows
+            runner: windows-2022
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Python for the preserved Windows SSH fixture
+        if: runner.os == 'Windows'
+        id: fixture-python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12.10'
+      - name: Provision the interpreter path used by the existing SSH tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $fixtureEnv = Join-Path $env:USERPROFILE '.workbuddy-ai\binaries\python\envs\default'
+          & '${{ steps.fixture-python.outputs.python-path }}' -m venv $fixtureEnv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $python = Join-Path $fixtureEnv 'Scripts\python.exe'
+          & $python -m pip install --disable-pip-version-check --no-cache-dir 'paramiko==3.5.1'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path '.workbuddy-ai\tools\fake_sshd.py' -PathType Leaf)) {
+            throw 'The preserved SSH server fixture is missing.'
+          }
+          & $python -c "import paramiko; import sys; print('SSH fixture Python:', sys.version); print('Paramiko:', paramiko.__version__)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Set up the exact official Flutter release
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: false
+      - name: Initialize Flutter before capturing machine-readable metadata
+        run: flutter --version
       - name: Verify framework revision and bundled Dart version
         run: |
           flutter --version --machine > "$RUNNER_TEMP/flutter-version.json"
@@ -87,15 +118,32 @@ jobs:
         run: flutter analyze --no-pub 2>&1 | tee "$RUNNER_TEMP/flutter-analyze.log"
       - name: Run the complete test suite
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-        run: flutter test --no-pub --reporter expanded 2>&1 | tee "$RUNNER_TEMP/flutter-test.log"
-      - name: Document the existing SSH fixture limitation
+        env:
+          # Keep fixture diagnostics on the cloud runner, alongside the reports.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: |
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            flutter test --no-pub --reporter json 2>&1 | tee "$RUNNER_TEMP/flutter-test.jsonl"
+          else
+            flutter test --no-pub --reporter expanded 2>&1 | tee "$RUNNER_TEMP/flutter-test.log"
+          fi
+      - name: Require both Windows SSH regressions to pass without skips
+        if: ${{ !cancelled() && runner.os == 'Windows' && steps.dependencies.outcome == 'success' }}
+        run: python .github/scripts/verify-ssh-tests.py "$RUNNER_TEMP/flutter-test.jsonl"
+      - name: Document platform test scope
         if: always()
         run: |
           {
             echo '### Test scope'
-            echo 'The complete test directory is executed without exclusions.'
-            echo 'test/ssh_integration_test.dart currently uses a Windows-specific .workbuddy-ai/tools/fake_sshd.py fixture path and skips itself when the fixture or its Python interpreter is unavailable.'
-            echo 'Linux fixture skips remain visible in flutter-test.log; they do not constitute a cloud SSH integration pass.'
+            echo 'The complete test directory is executed without exclusions on both Linux and Windows.'
+            if [[ "$RUNNER_OS" == "Windows" ]]; then
+              echo 'The existing SSH fixture runs through its expected USERPROFILE interpreter path with Paramiko 3.5.1.'
+              echo 'The machine-report gate requires a successful full suite and both SSH regression cases executed without skips.'
+            else
+              echo 'The preserved SSH fixture uses Windows paths; its Linux skips are recorded in flutter-test.log.'
+              echo 'The required Windows verification job supplies the SSH execution evidence.'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Require unchanged dependency manifests
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
@@ -104,11 +152,13 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: verification-${{ github.run_id }}-${{ github.run_attempt }}
+          name: verification-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/flutter-version.json
             ${{ runner.temp }}/flutter-analyze.log
             ${{ runner.temp }}/flutter-test.log
+            ${{ runner.temp }}/flutter-test.jsonl
+            ${{ runner.temp }}/terminax_fake_sshd_*.log
           if-no-files-found: warn
           retention-days: 14
 
@@ -123,7 +173,7 @@ jobs:
         include:
           - target: android
             runner: ubuntu-24.04
-            command: flutter build apk --release --no-pub
+            command: bash .github/scripts/build-android.sh
             signing: debug-signed release APK; not production signed
           - target: web
             runner: ubuntu-24.04
@@ -143,7 +193,7 @@ jobs:
             signing: unsigned; not notarized
           - target: ios
             runner: macos-15
-            command: flutter build ios --release --no-codesign --no-pub
+            command: CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO flutter build ios --release --no-codesign --no-pub -v
             signing: unsigned IPA; requires private signing before device installation
     env:
       BUILD_TARGET: ${{ matrix.target }}
@@ -178,6 +228,8 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: false
+      - name: Initialize Flutter before capturing machine-readable metadata
+        run: flutter --version
       - name: Verify framework revision and bundled Dart version
         run: |
           flutter --version --machine > "$RUNNER_TEMP/flutter-version.json"
@@ -190,7 +242,12 @@ jobs:
           flutter pub get --enforce-lockfile
           git diff --exit-code -- pubspec.yaml pubspec.lock
       - name: Build the checked-in platform scaffold
-        run: ${{ matrix.command }} 2>&1 | tee "$RUNNER_TEMP/build-${{ matrix.target }}.log"
+        run: |
+          if [[ "$BUILD_TARGET" == android ]]; then
+            bash .github/scripts/build-android.sh
+          else
+            ${{ matrix.command }} 2>&1 | tee "$RUNNER_TEMP/build-${{ matrix.target }}.log"
+          fi
       - name: Require unchanged dependency manifests
         run: git diff --exit-code -- pubspec.yaml pubspec.lock
       - name: Package the complete platform output with revision and checksums
@@ -210,6 +267,7 @@ jobs:
           path: |
             ${{ runner.temp }}/flutter-version.json
             ${{ runner.temp }}/build-${{ matrix.target }}.log
+            ${{ runner.temp }}/build-android-attempt-*.log
           if-no-files-found: warn
           retention-days: 14
 
