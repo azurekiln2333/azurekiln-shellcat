@@ -1,0 +1,70 @@
+# Cloud development and signing
+
+The canonical checkout is `E:/MyNewProjects/AppProjects/azurekiln-shellcat`.
+Read and edit source locally; run every build, test, analyzer, dependency install,
+and package operation in GitHub Actions. Keep generated artifacts on GitHub.
+
+## CI
+
+`cloud-ci.yml` runs on pull requests, pushes to main and manual dispatches.
+It checks tracked-source policy, analyzes and tests the complete Flutter project,
+and builds Android, Web, Windows, Linux, macOS and unsigned iOS packages.
+Flutter is pinned to 3.41.9, revision
+`00b0c91f06209d9e4a41f71b7a512d6eb3b9c694`, with Dart 3.11.5.
+Dependency resolution must preserve `pubspec.lock`.
+The required aggregate job fails unless all prerequisite jobs succeed.
+GitHub artifacts include full platform output, `BUILD_INFO.json` and `SHA256SUMS`.
+
+The Windows test runner provisions the existing SSH fixture's interpreter path
+and verifies that both SSH regression cases execute without skips.
+The Linux suite reports the existing Windows-only fixture skips explicitly.
+An OHOS-specific workflow is being integrated with the same pinned Flutter OHOS
+fork and HarmonyOS cloud SDK used by `qflistudio-next`; HAP/APP validation is
+recorded separately from the official Flutter platform builds.
+
+## Shared certificate contract
+
+Production Android and OHOS signing belongs to the private
+`azurekiln2333/qflistudio-release` service, using the same shared signer as
+`qflistudio-next`. The public source tree contains no signing material.
+The Android application ID remains `com.example.terminax`; the OHOS bundle name
+remains `com.azurekiln.terminax`. Repository relocation does not change either ID.
+The central product registration is `shellcat`, with OHOS profile secret
+`OHOS_PROFILE_SHELLCAT`.
+
+A release consumes successful non-PR cloud artifacts for the exact main commit,
+according to `.github/release-artifacts.json`. Android CI packages are debug
+signed; the private service applies the production signature. OHOS packages
+must be unsigned HAP and APP inputs. iOS output remains unsigned and requires
+a separate Apple signing service.
+
+On December 5, 2026 the central repository's Actions secret inventory was empty.
+Actual shared signing is blocked on these 11 credentials:
+
+- `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+  `ANDROID_KEY_PASSWORD`;
+- `OHOS_P12_BASE64`, `OHOS_CERT_BASE64`, `OHOS_KEYSTORE_PASSWORD`,
+  `OHOS_KEY_ALIAS`, `OHOS_KEY_PASSWORD`, `OHOS_PROFILE_SHELLCAT`;
+- `RELEASE_GH_TOKEN` with source Contents/Actions read access.
+
+The credential owner runs the central `scripts/set-secrets.ps1` uploader.
+Local certificate originals must not be read or copied by migration agents.
+Certificate equality is established by hosted signature verification and current
+signer fingerprints, followed by signed-artifact hashes and provenance receipts.
+No production signing or certificate-equality result is claimed before those
+receipts exist.
+
+## Historical signing metadata
+
+The initial public commit `53023dc35be256f728f1bdd1a4d986cd985781ef` included
+machine signing paths and nonempty encrypted password fields in
+`ohos/build-profile.json5`. Commit `c953a0c` removes them from the current tree.
+The credential owner must assess and rotate/revoke the exposed signing
+credentials. Git history is preserved; current-tree cleanup does not erase the
+historical material. This migration does not rewrite public history.
+
+## Migration evidence
+
+See `.trellis/tasks/12-05-github-workspace-migration/` for source inventories,
+commit/run evidence, local-only preservation, residual worktrees and Herdr
+handoff. Older Trellis tasks retain their actual unfinished statuses.
