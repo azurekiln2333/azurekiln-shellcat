@@ -1,0 +1,40 @@
+# Durable Trellis files are versioned, including .developer and .version,
+# config, scripts, agents, tasks, specs and workspace journals.
+
+# Local template-management state (preserved separately during migration)
+/.template-hashes.json
+
+# Legacy current task pointer (session pointers live under .runtime/)
+.current-task
+
+# Session/window scoped runtime state and scratch output
+.runtime/
+.tmp/
+_tmp/
+.cache/
+cache/
+raw-sessions/
+
+# Ralph Loop state file
+.ralph-state.json
+
+# Agent runtime files
+.agents/
+.agent-log
+.session-id
+
+# Task directory runtime files
+.plan-log
+
+# Atomic update temp files
+*.tmp
+
+# Update backup directories
+.backup-*
+
+# Conflict resolution temp files
+*.new
+
+# Python cache
+**/__pycache__/
+**/*.pyc
