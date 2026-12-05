@@ -1,16 +1,90 @@
-# Local AI/IDE tool caches
+# Portable Trellis, Claude, Codex and Pi integrations are versioned.
+# Other local AI/IDE tool caches
 .agent/
-.agents/
-.claude/
 .codebuddy/
 .cursor/
 .dsh/
-.trellis/
-.workbuddy-ai/
+# Preserve only the four reviewed source helpers, not memory/tmp/output.
+/.workbuddy-ai/*
+!/.workbuddy-ai/tools/
+/.workbuddy-ai/tools/*
+!/.workbuddy-ai/tools/fake_sshd.py
+!/.workbuddy-ai/tools/preview_harness.dart
+!/.workbuddy-ai/tools/ssh_min_probe.dart
+!/.workbuddy-ai/tools/ssh_probe.dart
 .zcode/
 *.pyc
 __pycache__/
+node_modules/
 .probe/
+
+# Shared-skill runtime state (not .agents/skills/)
+/.agents/.runtime/
+/.agents/.cache/
+/.agents/cache/
+/.agents/sessions/
+/.agents/logs/
+/.agents/tmp/
+/.agents/.tmp/
+
+# Claude credentials, machine-local permissions and raw sessions
+/.claude/.credentials.json
+/.claude/settings.local.json
+/.claude/projects/
+/.claude/sessions/
+/.claude/history.jsonl
+/.claude/debug/
+/.claude/cache/
+/.claude/.cache/
+/.claude/.runtime/
+/.claude/session-env/
+/.claude/todos/
+/.claude/tasks/
+/.claude/teams/
+
+# Codex credentials, raw sessions, sandbox and state databases
+/.codex/auth.json
+/.codex/sessions/
+/.codex/archived_sessions/
+/.codex/history.jsonl
+/.codex/session_index.jsonl
+/.codex/log/
+/.codex/tmp/
+/.codex/cache/
+/.codex/.cache/
+/.codex/.runtime/
+/.codex/.sandbox/
+/.codex/.sandbox-bin/
+/.codex/.sandbox-secrets/
+/.codex/.codex-global-state.json
+/.codex/version.json
+/.codex/*.sqlite*
+/.codex/*.db*
+
+# Pi credentials, raw sessions and local cache
+/.pi/auth.json
+/.pi/agent/auth.json
+/.pi/sessions/
+/.pi/agent/sessions/
+/.pi/history.jsonl
+/.pi/logs/
+/.pi/cache/
+/.pi/agent/cache/
+/.pi/.cache/
+/.pi/.runtime/
+
+# Local credentials and signing material; examples remain portable
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.p12
+*.pfx
+*.pem
+*.key
+
+# Generated build identity may contain local paths and signing metadata
+buildinfo.json5
 
 # Flutter/Dart ephemeral state
 .dart_tool/

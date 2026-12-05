@@ -1,37 +1,9 @@
 {
   "app": {
-    "signingConfigs": [
-      {
-        "name": "debugKey",
-        "type": "HarmonyOS",
-        "material": {
-          "storeFile": "D:/Keystore/suanxiwanjie.p12",
-          "storePassword": "00000020329A78D968794EFE46FA421B5AD82F9F7D11E9D856D832AF1270F4A93610BFFD34BC05DC1E93BD09E98B9AD5",
-          "keyAlias": "suanxiwanjie",
-          "keyPassword": "00000020CDEF955EEC3FC65C6261F0F1867E7753B92D41D65578FBB1FA560EC0977033BCA2ADC5F74BB29678EDA6275D",
-          "signAlg": "SHA256withECDSA",
-          "profile": "D:/Keystore/shellcat_debugDebug.p7b",
-          "certpath": "D:/Keystore/suanxiwanjie_debug.cer"
-        }
-      },
-      {
-        "name": "releaseKey",
-        "type": "HarmonyOS",
-        "material": {
-          "storeFile": "D:/Keystore/suanxiwanjie.p12",
-          "storePassword": "000000203FB996974D4ACDC85E1C53C506F0872481C17BC901E514F1205D4CF20626248692646B0C498E6E883646264C",
-          "keyAlias": "suanxiwanjie",
-          "keyPassword": "00000020531BB6349A004B31E182D5E447DC893C3299DB6D8C52ED3E87265BD8D4C7BF9BB546382C90339EFF0B1A3D46",
-          "signAlg": "SHA256withECDSA",
-          "profile": "D:/Keystore/shellcatRelease.p7b",
-          "certpath": "D:/Keystore/suanxiwanjie_release.cer"
-        }
-      }
-    ],
+    "signingConfigs": [],
     "products": [
       {
         "name": "default",
-        "signingConfig": "releaseKey",
         "compatibleSdkVersion": "5.1.0(18)",
         "runtimeOS": "HarmonyOS",
         "targetSdkVersion": "26.0.0"

@@ -240,7 +240,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView), const Offset(0, 2000));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Welcome to Terminax!'), findsWidgets);
+    expect(find.textContaining('Welcome to ShellCat!'), findsWidgets);
   });
 
   testWidgets('network tools without arguments print their usage', (
@@ -671,7 +671,7 @@ void main() {
     // "Always keep one": closing all leaves a freshly created terminal.
     expect(manager.sessionCount, 1);
     expect(manager.active?.title, isNot('沙盒 1'));
-    expect(find.text('Welcome to Terminax!'), findsOneWidget);
+    expect(find.text('Welcome to ShellCat!'), findsOneWidget);
   });
 
   testWidgets('creating a terminal lands the view on the new tab', (
@@ -731,7 +731,7 @@ void main() {
     expect(manager.sessionCount, 1);
     expect(manager.sessions.first.id, isNot(first.id));
     expect(find.byType(TextField), findsOneWidget);
-    expect(find.text('Welcome to Terminax!'), findsOneWidget);
+    expect(find.text('Welcome to ShellCat!'), findsOneWidget);
   });
 
   testWidgets('a secret prompt masks the input and never records the value', (

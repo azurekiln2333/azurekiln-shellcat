@@ -35,19 +35,12 @@ ShellBackend createLocalShell({String? workingDirectory}) =>
 /// would be untestable.
 bool localShellAvailable() {
   if (kIsWeb) return false;
-  switch (defaultTargetPlatform) {
-    case TargetPlatform.windows:
-    case TargetPlatform.macOS:
-    case TargetPlatform.linux:
-      return true;
-    // HarmonyOS: the shell at /bin/sh or /system/bin/sh usually exists but the
-    // app is not permitted to exec it, so this is a no as well.
-    case TargetPlatform.ohos:
-    case TargetPlatform.android:
-    case TargetPlatform.iOS:
-    case TargetPlatform.fuchsia:
-      return false;
-  }
+  // Compare names so this also compiles with upstream Flutter, whose
+  // TargetPlatform enum does not include the HarmonyOS fork's ohos value.
+  return switch (defaultTargetPlatform.name) {
+    'windows' || 'macOS' || 'linux' => true,
+    _ => false,
+  };
 }
 
 String? _resolvedShell;
