@@ -1,0 +1,232 @@
+name: Cloud CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Official release metadata: Dart 3.11.5; matches the committed lockfile's
+  # flutter_test SDK dependencies. Do not replace with a floating stable SDK.
+  FLUTTER_VERSION: '3.41.9'
+  FLUTTER_COMMIT: '00b0c91f06209d9e4a41f71b7a512d6eb3b9c694'
+  DART_VERSION: '3.11.5'
+  CI: 'true'
+  FLUTTER_SUPPRESS_ANALYTICS: 'true'
+  DART_SUPPRESS_ANALYTICS: 'true'
+
+jobs:
+  source-policy:
+    name: Source policy and cloud guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require GitHub-hosted execution
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -n "$GITHUB_RUN_ID"
+          test -n "$GITHUB_SHA"
+      - name: Check out source without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check tracked source and portable migration assets
+        run: python3 .github/scripts/source-policy.py
+      - name: Record OHOS assessment
+        run: |
+          {
+            echo '### OHOS SDK assessment'
+            echo
+            echo 'The checked-in OHOS scaffold requires the separate Flutter OHOS fork and HarmonyOS native SDK; official Flutter does not build HAPs.'
+            echo 'Sibling qflistudio-next pins fork 3.41.10-ohos-1.0.1 at adaf911c35c9136a7d18fc424d714c9ec7724e60 and HarmonyOS tools 26.0.0.821/API 26.'
+            echo 'That separate SDK/toolchain has not been validated against this app and its existing pubspec.lock. No HAP job or OHOS validation is claimed here.'
+            echo 'Do not downgrade the Dart constraint, replace the lock, or reuse local signed/generated HAPs to manufacture a passing OHOS build.'
+            echo 'The six official-platform build jobs use the pinned upstream SDK. Formal signing belongs to private qflistudio-release.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    name: Flutter analysis and tests
+    needs: source-policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up the exact official Flutter release
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: false
+      - name: Verify framework revision and bundled Dart version
+        run: |
+          flutter --version --machine > "$RUNNER_TEMP/flutter-version.json"
+          python3 .github/scripts/verify-sdk.py "$RUNNER_TEMP/flutter-version.json"
+      - name: Resolve the committed dependencies without changing the lock
+        id: dependencies
+        run: |
+          flutter pub get --enforce-lockfile
+          git diff --exit-code -- pubspec.yaml pubspec.lock
+      - name: Analyze the complete project with fatal infos and warnings
+        run: flutter analyze --no-pub 2>&1 | tee "$RUNNER_TEMP/flutter-analyze.log"
+      - name: Run the complete test suite
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: flutter test --no-pub --reporter expanded 2>&1 | tee "$RUNNER_TEMP/flutter-test.log"
+      - name: Document the existing SSH fixture limitation
+        if: always()
+        run: |
+          {
+            echo '### Test scope'
+            echo 'The complete test directory is executed without exclusions.'
+            echo 'test/ssh_integration_test.dart currently uses a Windows-specific .workbuddy-ai/tools/fake_sshd.py fixture path and skips itself when the fixture or its Python interpreter is unavailable.'
+            echo 'Linux fixture skips remain visible in flutter-test.log; they do not constitute a cloud SSH integration pass.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Require unchanged dependency manifests
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: git diff --exit-code -- pubspec.yaml pubspec.lock
+      - name: Upload verification evidence to GitHub only
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/flutter-version.json
+            ${{ runner.temp }}/flutter-analyze.log
+            ${{ runner.temp }}/flutter-test.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: source-policy
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: android
+            runner: ubuntu-24.04
+            command: flutter build apk --release --no-pub
+            signing: debug-signed release APK; not production signed
+          - target: web
+            runner: ubuntu-24.04
+            command: flutter build web --release --no-pub
+            signing: not applicable
+          - target: windows
+            runner: windows-2022
+            command: flutter build windows --release --no-pub
+            signing: unsigned; not Authenticode signed
+          - target: linux
+            runner: ubuntu-24.04
+            command: flutter build linux --release --no-pub
+            signing: unsigned
+          - target: macos
+            runner: macos-15
+            command: flutter build macos --release --no-pub
+            signing: unsigned; not notarized
+          - target: ios
+            runner: macos-15
+            command: flutter build ios --release --no-codesign --no-pub
+            signing: unsigned IPA; requires private signing before device installation
+    env:
+      BUILD_TARGET: ${{ matrix.target }}
+      SIGNING_STATE: ${{ matrix.signing }}
+      # These are Xcode build settings forwarded by Flutter, not project edits.
+      FLUTTER_XCODE_CODE_SIGNING_ALLOWED: 'NO'
+      FLUTTER_XCODE_CODE_SIGNING_REQUIRED: 'NO'
+    steps:
+      - name: Require GitHub-hosted execution
+        run: |
+          test "$GITHUB_ACTIONS" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Java for the Android scaffold
+        if: matrix.target == 'android'
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Linux desktop build prerequisites on the cloud runner
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev
+      - name: Set up the exact official Flutter release
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: false
+      - name: Verify framework revision and bundled Dart version
+        run: |
+          flutter --version --machine > "$RUNNER_TEMP/flutter-version.json"
+          python3 .github/scripts/verify-sdk.py "$RUNNER_TEMP/flutter-version.json"
+      - name: Enable the selected desktop toolchain
+        if: matrix.target == 'windows' || matrix.target == 'linux' || matrix.target == 'macos'
+        run: flutter config --enable-${{ matrix.target }}-desktop
+      - name: Resolve the committed dependencies without changing the lock
+        run: |
+          flutter pub get --enforce-lockfile
+          git diff --exit-code -- pubspec.yaml pubspec.lock
+      - name: Build the checked-in platform scaffold
+        run: ${{ matrix.command }} 2>&1 | tee "$RUNNER_TEMP/build-${{ matrix.target }}.log"
+      - name: Require unchanged dependency manifests
+        run: git diff --exit-code -- pubspec.yaml pubspec.lock
+      - name: Package the complete platform output with revision and checksums
+        run: python3 .github/scripts/package-artifact.py
+      - name: Upload the platform bundle to GitHub only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: azurekiln-shellcat-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/ci-artifacts/${{ matrix.target }}/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload platform build evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-log-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/flutter-version.json
+            ${{ runner.temp }}/build-${{ matrix.target }}.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  required:
+    name: Required cloud checks
+    if: always()
+    needs: [source-policy, verify, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every policy, verification and platform job to pass
+        env:
+          POLICY_RESULT: ${{ needs.source-policy.result }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$POLICY_RESULT" = success
+          test "$VERIFY_RESULT" = success
+          test "$BUILD_RESULT" = success
