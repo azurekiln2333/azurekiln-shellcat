@@ -253,8 +253,18 @@ jobs:
         id: build
         run: |
           set -euo pipefail
+          read -r native_name native_code < <(python3 - <<'PY'
+          import json
+          import subprocess
+
+          source = subprocess.check_output(['git', 'show', 'HEAD:ohos/AppScope/app.json5'], text=True)
+          app = json.loads(source)['app']
+          print(app['versionName'], app['versionCode'])
+          PY
+          )
           build_args=(--release --target lib/main.dart \
-            --target-platform ohos-arm64 --no-codesign)
+            --target-platform ohos-arm64 --no-codesign \
+            --build-name "$native_name" --build-number "$native_code")
           # The pinned fork appends the same BuildInfo to both commands; use
           # Flutter's wrapper for both so assembleApp keeps ARM64.
           flutter build hap "${build_args[@]}" 2>&1 | tee "$RUNNER_TEMP/build-ohos-hap.log"
@@ -308,6 +318,8 @@ jobs:
                           document = json.loads(archive.read(name))
                           print(f'## {raw}/{name} top-level keys: {sorted(document)}')
                           if name == 'module.json':
+                              print('  identity:', {key: document.get('app', {}).get(key)
+                                    for key in ('bundleName', 'versionName', 'versionCode')})
                               print(f'  app keys: {sorted(document.get("app", {}))}')
                               print(f'  module keys: {sorted(document.get("module", {}))}')
                           else:

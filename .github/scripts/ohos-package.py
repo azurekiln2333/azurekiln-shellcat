@@ -174,8 +174,12 @@ def member_digests(archive: zipfile.ZipFile, members: dict[str, zipfile.ZipInfo]
 def check_hap_identity(document: dict, expected: dict[str, object], label: str) -> None:
     app = document.get("app")
     module = document.get("module")
-    if not isinstance(app, dict) or any(app.get(key) != value for key, value in expected.items()):
-        raise SystemExit(f"HAP bundle/version differs from source config: {label}")
+    if not isinstance(app, dict):
+        raise SystemExit(f"HAP has no app metadata: {label}")
+    mismatches = {key: {"source": value, "package": app.get(key)}
+                  for key, value in expected.items() if app.get(key) != value}
+    if mismatches:
+        raise SystemExit(f"HAP bundle/version differs from source config: {label}: {mismatches}")
     if type(app.get("versionCode")) is not int:
         raise SystemExit(f"HAP versionCode must be an integer: {label}")
     if not isinstance(module, dict) or (module.get("name"), module.get("type")) != ("entry", "entry"):
