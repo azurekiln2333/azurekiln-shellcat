@@ -107,31 +107,31 @@ jobs:
           # sdk-pkg.json data.apiVersion must be the numeric string the Flutter
           # OHOS tool accepts.
           python3 - "$HOS_SDK_HOME/default/sdk-pkg.json" "$OHOS_API_LEVEL" <<'PY'
-import json
-import sys
-
-data = json.load(open(sys.argv[1], encoding='utf-8-sig')).get('data', {})
-api = data.get('apiVersion')
-if not isinstance(api, str) or api != sys.argv[2]:
-    print(f'::error::sdk-pkg.json data.apiVersion is {api!r}, expected {sys.argv[2]!r}', file=sys.stderr)
-    raise SystemExit(1)
-print(f'PASS sdk-pkg.json apiVersion {api}, version {data.get("version", "unknown")}')
-PY
+          import json
+          import sys
+          
+          data = json.load(open(sys.argv[1], encoding='utf-8-sig')).get('data', {})
+          api = data.get('apiVersion')
+          if not isinstance(api, str) or api != sys.argv[2]:
+              print(f'::error::sdk-pkg.json data.apiVersion is {api!r}, expected {sys.argv[2]!r}', file=sys.stderr)
+              raise SystemExit(1)
+          print(f'PASS sdk-pkg.json apiVersion {api}, version {data.get("version", "unknown")}')
+          PY
           # The tracked profile is the authority for the project's target SDK.
           python3 - ohos/build-profile.json5 <<'PY'
-import re
-import sys
-
-text = open(sys.argv[1], encoding='utf-8-sig').read()
-found = re.search(r'"targetSdkVersion"\s*:\s*"([^"]+)"', text)
-if not found:
-    print(f'::error::{sys.argv[1]} declares no targetSdkVersion', file=sys.stderr)
-    raise SystemExit(1)
-if found.group(1) != '26.0.0':
-    print(f'::error::Project targetSdkVersion is {found.group(1)!r}, expected 26.0.0', file=sys.stderr)
-    raise SystemExit(1)
-print('PASS project targetSdkVersion 26.0.0')
-PY
+          import re
+          import sys
+          
+          text = open(sys.argv[1], encoding='utf-8-sig').read()
+          found = re.search(r'"targetSdkVersion"\s*:\s*"([^"]+)"', text)
+          if not found:
+              print(f'::error::{sys.argv[1]} declares no targetSdkVersion', file=sys.stderr)
+              raise SystemExit(1)
+          if found.group(1) != '26.0.0':
+              print(f'::error::Project targetSdkVersion is {found.group(1)!r}, expected 26.0.0', file=sys.stderr)
+              raise SystemExit(1)
+          print('PASS project targetSdkVersion 26.0.0')
+          PY
           echo "DEVECO_SDK_HOME=$HOS_SDK_HOME" >> "$GITHUB_ENV"
 
       - name: Install the pinned Flutter OHOS fork
@@ -216,23 +216,23 @@ PY
           flutter --version
           flutter --version --machine > "$OHOS_FLUTTER_VERSION_JSON"
           python3 - "$OHOS_FLUTTER_VERSION_JSON" <<'PY'
-import json
-import os
-import sys
-
-data = json.load(open(sys.argv[1], encoding='utf-8'))
-expected = {
-    'frameworkVersion': os.environ['OHOS_FLUTTER_VERSION'],
-    'frameworkRevision': os.environ['OHOS_FLUTTER_COMMIT'],
-    'dartSdkVersion': os.environ['OHOS_DART_VERSION'],
-}
-wrong = {k: (v, data.get(k)) for k, v in expected.items() if data.get(k) != v}
-if wrong:
-    for key, (expected_value, actual) in wrong.items():
-        print(f'::error::{key} expected {expected_value!r}, got {actual!r}', file=sys.stderr)
-    raise SystemExit(1)
-print('PASS pinned Flutter OHOS and Dart versions')
-PY
+          import json
+          import os
+          import sys
+          
+          data = json.load(open(sys.argv[1], encoding='utf-8'))
+          expected = {
+              'frameworkVersion': os.environ['OHOS_FLUTTER_VERSION'],
+              'frameworkRevision': os.environ['OHOS_FLUTTER_COMMIT'],
+              'dartSdkVersion': os.environ['OHOS_DART_VERSION'],
+          }
+          wrong = {k: (v, data.get(k)) for k, v in expected.items() if data.get(k) != v}
+          if wrong:
+              for key, (expected_value, actual) in wrong.items():
+                  print(f'::error::{key} expected {expected_value!r}, got {actual!r}', file=sys.stderr)
+              raise SystemExit(1)
+          print('PASS pinned Flutter OHOS and Dart versions')
+          PY
 
       - name: Resolve the committed dependencies without changing the lock
         id: dependencies
@@ -262,19 +262,19 @@ PY
         run: |
           set -euo pipefail
           python3 - "$OHOS_PACKAGE_STARTED" "$HAP_PATH" "$APP_PATH" <<'PY'
-import sys
-from pathlib import Path
-
-started = Path(sys.argv[1]).stat().st_mtime_ns
-for label, raw in (('HAP', sys.argv[2]), ('APP', sys.argv[3])):
-    path = Path(raw)
-    if path.is_symlink() or not path.is_file():
-        raise SystemExit(f'{label} is missing or linked: {path}')
-    info = path.stat()
-    if info.st_size == 0 or info.st_mtime_ns < started:
-        raise SystemExit(f'{label} is empty or stale: {path}')
-    print(f'Fresh unsigned {label}: {path} ({info.st_size} bytes)')
-PY
+          import sys
+          from pathlib import Path
+          
+          started = Path(sys.argv[1]).stat().st_mtime_ns
+          for label, raw in (('HAP', sys.argv[2]), ('APP', sys.argv[3])):
+              path = Path(raw)
+              if path.is_symlink() or not path.is_file():
+                  raise SystemExit(f'{label} is missing or linked: {path}')
+              info = path.stat()
+              if info.st_size == 0 or info.st_mtime_ns < started:
+                  raise SystemExit(f'{label} is empty or stale: {path}')
+              print(f'Fresh unsigned {label}: {path} ({info.st_size} bytes)')
+          PY
           signed="$(find build/ohos ohos/entry/build ohos/build/outputs \
             -type f \( -name '*-signed.hap' -o -name '*-signed.app' \) 2> /dev/null || true)"
           if [ -n "$signed" ]; then
@@ -288,31 +288,31 @@ PY
         if: ${{ !cancelled() }}
         run: |
           python3 - "$HAP_PATH" "$APP_PATH" <<'PY' || true
-import json
-import sys
-import zipfile
-
-for raw in sys.argv[1:]:
-    try:
-        with zipfile.ZipFile(raw) as archive:
-            infos = archive.infolist()
-            print(f'## {raw}: {len(infos)} entries')
-            for info in sorted(infos, key=lambda item: item.filename):
-                print(f'  {info.filename} ({info.file_size} bytes)')
-            for name in ('module.json', 'pack.info'):
-                if name not in archive.namelist():
-                    print(f'## {raw}: no {name}')
-                    continue
-                document = json.loads(archive.read(name))
-                print(f'## {raw}/{name} top-level keys: {sorted(document)}')
-                if name == 'module.json':
-                    print(f'  app keys: {sorted(document.get("app", {}))}')
-                    print(f'  module keys: {sorted(document.get("module", {}))}')
-                else:
-                    print(f'  summary keys: {sorted(document.get("summary", {}))}')
-    except (OSError, ValueError, zipfile.BadZipFile) as error:
-        print(f'## {raw}: unreadable ({error})')
-PY
+          import json
+          import sys
+          import zipfile
+          
+          for raw in sys.argv[1:]:
+              try:
+                  with zipfile.ZipFile(raw) as archive:
+                      infos = archive.infolist()
+                      print(f'## {raw}: {len(infos)} entries')
+                      for info in sorted(infos, key=lambda item: item.filename):
+                          print(f'  {info.filename} ({info.file_size} bytes)')
+                      for name in ('module.json', 'pack.info'):
+                          if name not in archive.namelist():
+                              print(f'## {raw}: no {name}')
+                              continue
+                          document = json.loads(archive.read(name))
+                          print(f'## {raw}/{name} top-level keys: {sorted(document)}')
+                          if name == 'module.json':
+                              print(f'  app keys: {sorted(document.get("app", {}))}')
+                              print(f'  module keys: {sorted(document.get("module", {}))}')
+                          else:
+                              print(f'  summary keys: {sorted(document.get("summary", {}))}')
+              except (OSError, ValueError, zipfile.BadZipFile) as error:
+                  print(f'## {raw}: unreadable ({error})')
+          PY
 
       - name: Show the hvigor logs after a failed build
         if: failure()
