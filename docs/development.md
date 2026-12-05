@@ -18,9 +18,21 @@ GitHub artifacts include full platform output, `BUILD_INFO.json` and `SHA256SUMS
 The Windows test runner provisions the existing SSH fixture's interpreter path
 and verifies that both SSH regression cases execute without skips.
 The Linux suite reports the existing Windows-only fixture skips explicitly.
-An OHOS-specific workflow is being integrated with the same pinned Flutter OHOS
-fork and HarmonyOS cloud SDK used by `qflistudio-next`; HAP/APP validation is
-recorded separately from the official Flutter platform builds.
+`ohos.yml` builds unsigned ARM64 HAP and APP packages using Flutter OHOS
+3.41.10-ohos-1.0.1 at `adaf911c35c9136a7d18fc424d714c9ec7724e60`, HarmonyOS
+tools 26.0.0.821/API 26, and Node 24.14.1, following `qflistudio-next`.
+Its `Required OHOS checks` job is a separate merge gate. The workflow is newly
+added; successful run evidence must be recorded before claiming OHOS validation.
+It does not execute `ohosTest` or device/emulator tests.
+
+The workflow supplies `OHOS_PACKAGE_STARTED` and `OHOS_FLUTTER_VERSION_JSON`
+under `RUNNER_TEMP`, together with `OHOS_FLUTTER_VERSION`, `OHOS_FLUTTER_COMMIT`,
+`OHOS_DART_VERSION`, `OHOS_TOOLS_VERSION`, `OHOS_API_LEVEL` and
+`OHOS_NODE_VERSION`. The packager requires fresh unsigned HAP and APP, source
+bundle/version identity, ARM64 ELF libraries and matching decoded HAP payloads.
+The original native version remains 1.0.1/code 1000100; the Dart package remains
+1.0.0+1. The package filenames are `azurekiln-shellcat-ohos-arm64-unsigned.hap`
+and `azurekiln-shellcat-ohos-arm64-unsigned.app`.
 
 ## Shared certificate contract
 
@@ -32,11 +44,18 @@ remains `com.azurekiln.terminax`. Repository relocation does not change either I
 The central product registration is `shellcat`, with OHOS profile secret
 `OHOS_PROFILE_SHELLCAT`.
 
+Central registration merged through `qflistudio-release` PR #7 at
+`2971c095a06e48028868d94d5337cf0d7b1277a4`. PR run `47499976854` and main run
+`47502215455` succeeded. Registration does not provision credentials or prove
+the production certificate fingerprint.
+
 A release consumes successful non-PR cloud artifacts for the exact main commit,
 according to `.github/release-artifacts.json`. Android CI packages are debug
 signed; the private service applies the production signature. OHOS packages
 must be unsigned HAP and APP inputs. iOS output remains unsigned and requires
 a separate Apple signing service.
+Both workflow runs must be attempt 1 at the same current `main` SHA. A PR run
+or an older successful main run cannot satisfy the release source contract.
 
 On December 5, 2026 the central repository's Actions secret inventory was empty.
 Actual shared signing is blocked on these 11 credentials:

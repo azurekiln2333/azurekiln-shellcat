@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "branch": "main",
+  "android": {
+    "workflow": "cloud-ci.yml",
+    "artifact": "azurekiln-shellcat-android-*-*",
+    "files": ["azurekiln-shellcat-android-debug-signed.apk"],
+    "applicationId": "com.example.terminax"
+  },
+  "ohos": {
+    "workflow": "ohos.yml",
+    "artifact": "azurekiln-shellcat-ohos-*-*",
+    "hap": ["azurekiln-shellcat-ohos-arm64-unsigned.hap"],
+    "app": ["azurekiln-shellcat-ohos-arm64-unsigned.app"],
+    "bundleName": "com.azurekiln.terminax"
+  }
+}
